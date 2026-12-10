@@ -23,8 +23,12 @@
   .table-bar { display: flex; gap: 8px; padding: 7px 14px; background: #1a2230; border-bottom: 1px solid #2d3748; overflow-x: auto; align-items: center; flex-shrink: 0; }
   .table-chip { background: #2d3748; color: #fff; border: 1px solid #4a5568; padding: 5px 11px; border-radius: 6px; cursor: pointer; font-weight: bold; font-size: 12px; white-space: nowrap; }
   .table-chip.has-order { background: var(--warn); color: #000; border-color: #fff; animation: blink 1.5s infinite; }
+  .table-chip.calling-bill { background: var(--danger); color: #fff; border-color: #fff; animation: blink 0.6s infinite; }
   .table-chip.active { outline: 2px solid var(--accent); }
-  @keyframes blink { 0%,100% { opacity: 1; } 50% { opacity: 0.7; } }
+  @keyframes blink { 0%,100% { opacity: 1; } 50% { opacity: 0.65; } }
+
+  /* แถบแจ้งเตือนเรียกคิดเงินบนเครื่องแม่ */
+  #checkout-alert-banner { display: none; background: var(--danger); color: #fff; padding: 10px 14px; font-weight: bold; font-size: 14px; justify-content: space-between; align-items: center; animation: blink 0.8s infinite; }
 
   .cat-bar { display: flex; gap: 6px; padding: 7px 14px; overflow-x: auto; background: #161616; border-bottom: 1px solid var(--border); flex-shrink: 0; }
   .cat-btn { background: #262626; color: #ccc; border: 1px solid #383838; padding: 5px 11px; border-radius: 20px; cursor: pointer; white-space: nowrap; font-size: 12px; }
@@ -77,9 +81,11 @@
   .client-nav-btn.active { color: var(--accent); border-bottom-color: var(--accent); background: #202020; }
   .badge-pill { background: var(--warn); color: #000; padding: 1px 6px; border-radius: 10px; font-size: 11px; margin-left: 4px; }
   .badge-pill.green { background: var(--accent); color: #000; }
-  .client-footer { background: #181818; padding: 10px 15px; border-top: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+  .client-footer { background: #181818; padding: 10px 15px; border-top: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .bill-summary-card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
   .unpaid-tag { display: inline-block; background: rgba(255, 145, 0, 0.15); color: var(--warn); border: 1px solid var(--warn); padding: 3px 8px; border-radius: 4px; font-size: 11px; margin-bottom: 10px; }
+  .btn-call-bill { background: var(--warn); color: #000; width: 100%; padding: 14px; font-size: 16px; margin-top: 12px; border-radius: 8px; }
+  .btn-call-bill:disabled { background: #444; color: #888; cursor: not-allowed; }
 
   /* Modal Popup */
   .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.85); align-items: center; justify-content: center; z-index: 99; padding: 15px; }
@@ -120,6 +126,12 @@
           <button class="btn-warn" onclick="document.getElementById('import-file').click()">📂 โหลด</button>
           <input type="file" id="import-file" accept=".json" style="display:none;" onchange="importBackup(event)">
         </div>
+      </div>
+
+      <!-- แถบแจ้งเตือนเรียกคิดเงิน -->
+      <div id="checkout-alert-banner">
+        <span id="checkout-alert-text">🔔 โต๊ะ - เรียกคิดเงิน!</span>
+        <button onclick="dismissCheckoutAlert()" style="background:#fff; color:#000; padding:4px 10px;">รับทราบ</button>
       </div>
 
       <!-- แถบโต๊ะลูกค้า -->
@@ -195,11 +207,11 @@
       </div>
     </div>
 
-    <!-- แถบสลับหน้าจอลูกค้า: 1.เลือกเมนู / 2.รายการพร้อมสั่ง / 3.รายการที่สั่งไปแล้ว(รอจ่าย) -->
+    <!-- แถบสลับหน้าจอลูกค้า: 1.เลือกเมนู / 2.พร้อมสั่ง / 3.สั่งแล้ว & เรียกคิดเงิน -->
     <div class="client-nav">
       <button class="client-nav-btn active" id="cnav-menu" onclick="switchClientTab('menu')">เลือกเมนู</button>
       <button class="client-nav-btn" id="cnav-cart" onclick="switchClientTab('cart')">พร้อมสั่ง <span class="badge-pill green" id="cbadge-cart">0</span></button>
-      <button class="client-nav-btn" id="cnav-ordered" onclick="switchClientTab('ordered')">สั่งแล้ว / รอจ่าย <span class="badge-pill" id="cbadge-ordered">0</span></button>
+      <button class="client-nav-btn" id="cnav-ordered" onclick="switchClientTab('ordered')">สั่งแล้ว / คิดเงิน <span class="badge-pill" id="cbadge-ordered">0</span></button>
     </div>
 
     <!-- หน้า 1: เลือกเมนูอาหาร -->
@@ -223,18 +235,22 @@
       </div>
     </div>
 
-    <!-- หน้า 3: รายการที่สั่งไปแล้วทั้งหมด + ราคา (เตรียมเงินจ่าย จนกว่าเครื่องแม่จะเคลียร์บิล) -->
+    <!-- หน้า 3: รายการที่สั่งไปแล้วทั้งหมด + ปุ่มเรียกคิดเงิน -->
     <div id="client-tab-ordered" class="menu-scroll" style="display:none;">
       <div class="bill-summary-card">
         <div style="display:flex; justify-content:space-between; align-items:center;">
           <h3 style="margin:0; color:var(--warn); font-size:16px;">บิลรายการที่สั่งไปแล้ว</h3>
-          <span class="unpaid-tag">รอชำระเงินที่เคาน์เตอร์</span>
+          <span class="unpaid-tag" id="client-bill-status-tag">รอชำระเงินที่เคาน์เตอร์</span>
         </div>
         <div id="client-ordered-items" style="margin:8px 0;"></div>
         <div style="display:flex; justify-content:space-between; font-size:20px; font-weight:bold; border-top:2px solid #444; padding-top:10px; margin-top:10px;">
           <span>ยอดเงินที่ต้องเตรียมจ่าย</span>
           <span id="client-ordered-total" style="color:var(--warn);">0 ฿</span>
         </div>
+
+        <!-- ปุ่มเรียกคิดเงิน (ส่งเสียง 3 ตื๊ดไปเครื่องแม่) -->
+        <button class="btn-call-bill" id="btn-call-checkout" onclick="callHostCheckout()">🔔 เรียกคิดเงิน / เช็กบิล</button>
+
         <div style="font-size:11px; color:#888; margin-top:8px;">* รายการนี้จะแสดงค้างไว้จนกว่าทางร้านจะคิดเงินและปิดบิลโต๊ะเรียบร้อย</div>
       </div>
     </div>
@@ -245,7 +261,10 @@
         <div style="font-size:12px; color:#aaa;">พร้อมสั่ง: <b id="client-qty" style="color:#fff;">0</b> รายการ (<b id="client-total" style="color:var(--accent);">0 ฿</b>)</div>
         <div style="font-size:12px; color:#ffab40;">บิลค้างจ่ายรวม: <b id="client-footer-ordered">0 ฿</b></div>
       </div>
-      <button class="btn-add" style="padding:10px 16px; font-size:14px;" onclick="switchClientTab('cart')">ดูรายการพร้อมสั่ง</button>
+      <div style="display:flex; gap:6px;">
+        <button class="btn-add" style="padding:10px 12px; font-size:13px;" onclick="switchClientTab('cart')">พร้อมสั่ง</button>
+        <button style="background:var(--warn); color:#000; padding:10px 12px; font-size:13px;" onclick="switchClientTab('ordered')">เช็กบิล</button>
+      </div>
     </div>
   </div>
 
@@ -458,10 +477,12 @@ window.onload = async () => {
 let activeCategory = "ทั้งหมด";
 let activeTable = "หน้าร้าน";
 let tableOrders = JSON.parse(localStorage.getItem("pos_table_orders") || '{"หน้าร้าน": {}}');
+let callingCheckoutTables = new Set(); // เก็บรายชื่อโต๊ะที่กดปุ่มเรียกคิดเงิน
 let activeClientConns = [];
 
 function saveTableOrders() { localStorage.setItem("pos_table_orders", JSON.stringify(tableOrders)); }
 
+// เสียงเตือนออเดอร์เข้า 1 ครั้ง
 function playBeep() {
   try {
     const ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -469,6 +490,28 @@ function playBeep() {
     osc.type = "sine"; osc.frequency.setValueAtTime(880, ctx.currentTime);
     osc.connect(ctx.destination); osc.start(); osc.stop(ctx.currentTime + 0.25);
   } catch (e) {}
+}
+
+// เสียงเรียกคิดเงินดัง 3 ตื๊ด (ตื๊ด - ตื๊ด - ตื๊ด)
+function playTripleBeep() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    [0, 0.22, 0.44].forEach(offset => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "square";
+      osc.frequency.setValueAtTime(1050, ctx.currentTime + offset);
+      gain.gain.setValueAtTime(0.25, ctx.currentTime + offset);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(ctx.currentTime + offset);
+      osc.stop(ctx.currentTime + offset + 0.14);
+    });
+  } catch (e) {}
+}
+
+function dismissCheckoutAlert() {
+  document.getElementById("checkout-alert-banner").style.display = "none";
 }
 
 async function broadcastMenusToClients() {
@@ -482,7 +525,6 @@ async function broadcastMenusToClients() {
   });
 }
 
-// ส่งรายการบิลค้างจ่ายของโต๊ะนั้นไปให้เครื่องลูก (และสั่งล้างเมื่อเช็กบิลแล้ว)
 function broadcastTableBillToClients(tbl) {
   const target = String(tbl);
   activeClientConns.forEach(c => {
@@ -517,9 +559,17 @@ function startHostP2P() {
         saveTableOrders();
         playBeep();
         activeTable = tbl;
+        document.getElementById("active-table-title").innerText = `บิล: โต๊ะ ${tbl}`;
         renderTableBar();
         renderCart();
         broadcastTableBillToClients(tbl);
+      } else if (msg.type === "CALL_CHECKOUT") {
+        const tbl = String(msg.table);
+        callingCheckoutTables.add(tbl);
+        playTripleBeep();
+        document.getElementById("checkout-alert-text").innerText = `🔔 โต๊ะ ${tbl} กดเรียกคิดเงิน! (ยอด ${msg.total || 0} ฿)`;
+        document.getElementById("checkout-alert-banner").style.display = "flex";
+        selectTable(tbl);
       } else if (msg.type === "REQUEST_SYNC") {
         const tbl = String(msg.table);
         const menus = await getAllMenusFromDB();
@@ -539,9 +589,10 @@ function renderTableBar() {
 
   bar.innerHTML = `<span style="font-size:12px; color:#90cdf4;">📌 โต๊ะ:</span>` + tables.map(t => {
     const count = Object.values(tableOrders[t] || {}).reduce((s, i) => s + i.qty, 0);
-    const hasOrder = (t !== "หน้าร้าน" && count > 0) ? "has-order" : "";
+    const isCalling = callingCheckoutTables.has(t);
+    const hasOrder = (t !== "หน้าร้าน" && count > 0) ? (isCalling ? "calling-bill" : "has-order") : "";
     const isActive = (t === activeTable) ? "active" : "";
-    const label = t === "หน้าร้าน" ? "หน้าร้าน" : `โต๊ะ ${t} (${count})`;
+    const label = t === "หน้าร้าน" ? "หน้าร้าน" : `โต๊ะ ${t} (${count})${isCalling ? ' 🔔' : ''}`;
     return `<div class="table-chip ${hasOrder} ${isActive}" onclick="selectTable('${t}')">${label}</div>`;
   }).join("");
 }
@@ -579,11 +630,13 @@ function changeQty(id, delta) {
 
 function clearCurrentTable() {
   const clearedTable = activeTable;
+  callingCheckoutTables.delete(clearedTable);
+  dismissCheckoutAlert();
   if (activeTable === "หน้าร้าน") tableOrders["หน้าร้าน"] = {};
   else { delete tableOrders[activeTable]; activeTable = "หน้าร้าน"; }
   document.getElementById("cash-received").value = "";
   saveTableOrders();
-  broadcastTableBillToClients(clearedTable); // สั่งล้างบิลค้างจ่ายในเครื่องลูกโต๊ะนั้นทันที
+  broadcastTableBillToClients(clearedTable);
   selectTable(activeTable);
 }
 
@@ -1003,14 +1056,22 @@ function checkoutAndPrint() {
 
   document.getElementById("receipt-area").innerHTML = html;
   window.print();
-  clearCurrentTable(); // เคลียร์บิลโต๊ะที่เครื่องแม่ + ส่งสัญญาณล้างรายการในเครื่องลูกทันที
+  clearCurrentTable();
 }
 
 // ================= โหมดเครื่องลูก / มือถือลูกค้า =================
-let clientConn = null, clientMenus = [], clientCart = {}, clientOrderedBill = {}, clientCat = "ทั้งหมด";
+const CLIENT_BILL_STORAGE_KEY = `pos_client_bill_${TARGET_HOST_ID}_${CLIENT_TABLE}`;
+let clientConn = null, clientMenus = [], clientCart = {};
+let clientOrderedBill = JSON.parse(localStorage.getItem(CLIENT_BILL_STORAGE_KEY) || "{}");
+let clientCat = "ทั้งหมด";
+
+function saveClientOrderedBillLocal() {
+  localStorage.setItem(CLIENT_BILL_STORAGE_KEY, JSON.stringify(clientOrderedBill));
+}
 
 function startClientMode() {
   document.getElementById("client-table-label").innerText = `โต๊ะ ${CLIENT_TABLE}`;
+  renderClientOrderedBill();
   const peer = new Peer();
   peer.on("open", () => {
     connectClientToHost(peer);
@@ -1027,13 +1088,16 @@ function connectClientToHost(peerInstance) {
     if (msg.type === "INIT_DATA") {
       document.getElementById("client-shop-name").innerText = msg.shop.name;
       clientMenus = msg.menus || [];
-      clientOrderedBill = msg.tableBill || {};
+      if (msg.tableBill !== undefined) {
+        clientOrderedBill = msg.tableBill;
+        saveClientOrderedBillLocal();
+      }
       renderClientCats();
       renderClientMenus();
       renderClientOrderedBill();
     } else if (msg.type === "SYNC_TABLE_BILL") {
-      // อัปเดตบิลค้างจ่ายทันที (หากเครื่องแม่เช็กบิลแล้ว tableBill จะเป็น {} และล้างรายการออกหมด)
       clientOrderedBill = msg.tableBill || {};
+      saveClientOrderedBillLocal();
       renderClientOrderedBill();
     }
   });
@@ -1147,6 +1211,7 @@ function renderClientOrderedBill() {
   document.getElementById("cbadge-ordered").innerText = totalQty;
   document.getElementById("client-footer-ordered").innerText = totalAmount.toLocaleString() + " ฿";
   document.getElementById("client-ordered-total").innerText = totalAmount.toLocaleString() + " ฿";
+  document.getElementById("btn-call-checkout").disabled = (items.length === 0);
 
   if (items.length === 0) {
     container.innerHTML = `<div style="color:#777; text-align:center; padding:30px 0;">ไม่มีรายการค้างจ่าย (ยังไม่ได้สั่ง หรือคิดเงินเรียบร้อยแล้ว)</div>`;
@@ -1167,12 +1232,42 @@ function sendOrderToHost() {
   const items = Object.values(clientCart);
   if (items.length === 0) return alert("กรุณาเลือกเมนูก่อนครับ");
   if (!clientConn || !clientConn.open) return alert("ขาดการเชื่อมต่อกับเครื่องแม่ กรุณากดรีเฟรชหน้าจอ");
+
+  // 1. ส่งเข้าเครื่องแม่
   clientConn.send({ type: "SUBMIT_ORDER", table: CLIENT_TABLE, items });
+
+  // 2. อัปเดตบิลที่สั่งแล้วฝั่งเครื่องลูกทันที (Optimistic UI) ไม่ต้องรอ P2P ตอบกลับช้า
+  items.forEach(item => {
+    if (clientOrderedBill[item.id]) clientOrderedBill[item.id].qty += item.qty;
+    else clientOrderedBill[item.id] = { ...item };
+  });
+  saveClientOrderedBillLocal();
+
+  // 3. ล้างตะกร้าพร้อมสั่ง แล้วสลับไปหน้าบิลสั่งแล้วทันที
   clientCart = {};
   updateClientFooter();
   renderClientMenus();
+  renderClientOrderedBill();
   alert(`ส่งออเดอร์ของ โต๊ะ ${CLIENT_TABLE} เข้าครัวเรียบร้อยแล้วครับ!`);
   switchClientTab("ordered");
+}
+
+// ปุ่มเรียกคิดเงินจากเครื่องลูก -> ส่งเสียงดัง 3 ตื๊ดที่เครื่องแม่
+function callHostCheckout() {
+  const items = Object.values(clientOrderedBill);
+  if (items.length === 0) return alert("ยังไม่มีรายการที่สั่งครับ");
+  if (!clientConn || !clientConn.open) return alert("ขาดการเชื่อมต่อกับเครื่องแม่ กรุณากดรีเฟรชหน้าจอ");
+
+  const totalAmount = items.reduce((s, i) => s + (i.price * i.qty), 0);
+  clientConn.send({ type: "CALL_CHECKOUT", table: CLIENT_TABLE, total: totalAmount });
+
+  const btn = document.getElementById("btn-call-checkout");
+  btn.innerText = "✔ ส่งสัญญาณเรียกคิดเงินแล้ว (รอสักครู่)";
+  btn.style.background = "#00c853";
+  setTimeout(() => {
+    btn.innerText = "🔔 เรียกคิดเงิน / เช็กบิล";
+    btn.style.background = "";
+  }, 8000);
 }
 </script>
 </body>
