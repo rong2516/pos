@@ -70,9 +70,16 @@
 
   /* ================= โหมดเครื่องลูก (CLIENT) ================= */
   #client-view { display: none; flex-direction: column; height: 100vh; width: 100%; background: var(--bg); }
-  .client-header { background: #181818; padding: 12px 15px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
-  .client-table-badge { background: var(--warn); color: #000; padding: 4px 12px; border-radius: 20px; font-weight: bold; font-size: 15px; }
-  .client-footer { background: #181818; padding: 12px 15px; border-top: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+  .client-header { background: #181818; padding: 10px 15px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+  .client-table-badge { background: var(--warn); color: #000; padding: 4px 12px; border-radius: 20px; font-weight: bold; font-size: 14px; }
+  .client-nav { display: flex; background: #161616; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+  .client-nav-btn { flex: 1; padding: 11px 6px; background: transparent; color: #999; border-radius: 0; border-bottom: 3px solid transparent; font-size: 13px; }
+  .client-nav-btn.active { color: var(--accent); border-bottom-color: var(--accent); background: #202020; }
+  .badge-pill { background: var(--warn); color: #000; padding: 1px 6px; border-radius: 10px; font-size: 11px; margin-left: 4px; }
+  .badge-pill.green { background: var(--accent); color: #000; }
+  .client-footer { background: #181818; padding: 10px 15px; border-top: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+  .bill-summary-card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
+  .unpaid-tag { display: inline-block; background: rgba(255, 145, 0, 0.15); color: var(--warn); border: 1px solid var(--warn); padding: 3px 8px; border-radius: 4px; font-size: 11px; margin-bottom: 10px; }
 
   /* Modal Popup */
   .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.85); align-items: center; justify-content: center; z-index: 99; padding: 15px; }
@@ -182,31 +189,63 @@
         <div style="font-weight:bold; font-size:16px; color:var(--accent);" id="client-shop-name">กำลังเชื่อมต่อร้าน...</div>
         <div style="font-size:11px; color:#aaa;" id="client-conn-status">กำลังดึงรายการเมนูจากเครื่องแม่...</div>
       </div>
-      <div class="client-table-badge" id="client-table-label">โต๊ะ -</div>
+      <div style="display:flex; align-items:center; gap:6px;">
+        <button onclick="requestClientSync()" style="background:#262626; color:#ccc; border:1px solid #444; padding:4px 8px; font-size:11px;">↻ รีเฟรช</button>
+        <div class="client-table-badge" id="client-table-label">โต๊ะ -</div>
+      </div>
     </div>
-    <div class="cat-bar" id="client-cat-bar"></div>
-    <div class="menu-scroll"><div class="menu-grid" id="client-menu-grid"></div></div>
+
+    <!-- แถบสลับหน้าจอลูกค้า: 1.เลือกเมนู / 2.รายการพร้อมสั่ง / 3.รายการที่สั่งไปแล้ว(รอจ่าย) -->
+    <div class="client-nav">
+      <button class="client-nav-btn active" id="cnav-menu" onclick="switchClientTab('menu')">เลือกเมนู</button>
+      <button class="client-nav-btn" id="cnav-cart" onclick="switchClientTab('cart')">พร้อมสั่ง <span class="badge-pill green" id="cbadge-cart">0</span></button>
+      <button class="client-nav-btn" id="cnav-ordered" onclick="switchClientTab('ordered')">สั่งแล้ว / รอจ่าย <span class="badge-pill" id="cbadge-ordered">0</span></button>
+    </div>
+
+    <!-- หน้า 1: เลือกเมนูอาหาร -->
+    <div id="client-tab-menu" style="display:flex; flex-direction:column; flex:1; overflow:hidden;">
+      <div class="cat-bar" id="client-cat-bar"></div>
+      <div class="menu-scroll"><div class="menu-grid" id="client-menu-grid"></div></div>
+    </div>
+
+    <!-- หน้า 2: รายการที่กดเลือกไว้ (พร้อมสั่ง) -->
+    <div id="client-tab-cart" class="menu-scroll" style="display:none;">
+      <div class="bill-summary-card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+          <h3 style="margin:0; color:var(--accent); font-size:16px;">รายการที่เลือกไว้ (ยังไม่ส่งเข้าครัว)</h3>
+          <button onclick="clearClientCart()" style="background:#333; color:#ff5252; font-size:11px;">ล้างตะกร้า</button>
+        </div>
+        <div id="client-cart-items"></div>
+        <div style="display:flex; justify-content:space-between; font-size:18px; font-weight:bold; border-top:1px solid #444; padding-top:10px; margin-top:10px;">
+          <span>ยอดรวมรอบนี้</span><span id="client-cart-subtotal" style="color:var(--accent);">0 ฿</span>
+        </div>
+        <button class="btn-add" style="width:100%; padding:13px; font-size:16px; margin-top:12px;" onclick="sendOrderToHost()">✔ ยืนยันสั่งอาหารเข้าครัว</button>
+      </div>
+    </div>
+
+    <!-- หน้า 3: รายการที่สั่งไปแล้วทั้งหมด + ราคา (เตรียมเงินจ่าย จนกว่าเครื่องแม่จะเคลียร์บิล) -->
+    <div id="client-tab-ordered" class="menu-scroll" style="display:none;">
+      <div class="bill-summary-card">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <h3 style="margin:0; color:var(--warn); font-size:16px;">บิลรายการที่สั่งไปแล้ว</h3>
+          <span class="unpaid-tag">รอชำระเงินที่เคาน์เตอร์</span>
+        </div>
+        <div id="client-ordered-items" style="margin:8px 0;"></div>
+        <div style="display:flex; justify-content:space-between; font-size:20px; font-weight:bold; border-top:2px solid #444; padding-top:10px; margin-top:10px;">
+          <span>ยอดเงินที่ต้องเตรียมจ่าย</span>
+          <span id="client-ordered-total" style="color:var(--warn);">0 ฿</span>
+        </div>
+        <div style="font-size:11px; color:#888; margin-top:8px;">* รายการนี้จะแสดงค้างไว้จนกว่าทางร้านจะคิดเงินและปิดบิลโต๊ะเรียบร้อย</div>
+      </div>
+    </div>
+
+    <!-- แถบสรุปด้านล่าง -->
     <div class="client-footer">
       <div>
-        <div style="font-size:12px; color:#aaa;">รายการที่เลือก: <b id="client-qty" style="color:#fff;">0</b> รายการ</div>
-        <div style="font-size:18px; font-weight:bold; color:var(--accent);" id="client-total">0 ฿</div>
+        <div style="font-size:12px; color:#aaa;">พร้อมสั่ง: <b id="client-qty" style="color:#fff;">0</b> รายการ (<b id="client-total" style="color:var(--accent);">0 ฿</b>)</div>
+        <div style="font-size:12px; color:#ffab40;">บิลค้างจ่ายรวม: <b id="client-footer-ordered">0 ฿</b></div>
       </div>
-      <button class="btn-add" style="padding:12px 20px; font-size:15px;" onclick="openClientCart()">ดูรายการ & ส่งออเดอร์</button>
-    </div>
-  </div>
-
-  <!-- Modal ตะกร้าลูกค้า -->
-  <div class="modal" id="client-cart-modal">
-    <div class="modal-box">
-      <h3 style="margin:0; color:var(--accent);" id="client-modal-title">สรุปรายการสั่งอาหาร</h3>
-      <div id="client-cart-items" style="max-height:240px; overflow-y:auto;"></div>
-      <div style="display:flex; justify-content:space-between; font-size:18px; font-weight:bold; border-top:1px solid #444; padding-top:8px;">
-        <span>รวมทั้งสิ้น</span><span id="client-modal-total" style="color:var(--accent);">0 ฿</span>
-      </div>
-      <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:8px;">
-        <button onclick="document.getElementById('client-cart-modal').style.display='none'" style="background:#444; color:#fff;">เลือกเพิ่ม</button>
-        <button class="btn-add" style="font-size:15px; padding:10px 18px;" onclick="sendOrderToHost()">✔ ยืนยันส่งเข้าครัว</button>
-      </div>
+      <button class="btn-add" style="padding:10px 16px; font-size:14px;" onclick="switchClientTab('cart')">ดูรายการพร้อมสั่ง</button>
     </div>
   </div>
 
@@ -256,7 +295,6 @@
         <input type="text" id="qr-note" value="สแกนเพื่อสั่งอาหาร" style="flex:1;" oninput="buildQrLabelCanvas()">
       </div>
 
-      <!-- พรีวิวป้ายพร้อมแปะโต๊ะ (ขนาด 384px พอดีเครื่องพิมพ์ 58mm และชัดสำหรับปริ้นป้าย) -->
       <div style="background:#fff; padding:10px; border-radius:8px; align-self:center; text-align:center;">
         <canvas id="qr-label-canvas" width="384" height="460" style="max-width:260px; height:auto; display:block; margin:auto;"></canvas>
       </div>
@@ -436,7 +474,22 @@ function playBeep() {
 async function broadcastMenusToClients() {
   const menus = await getAllMenusFromDB();
   const shop = loadShopConfig();
-  activeClientConns.forEach(c => { if (c.open) c.send({ type: "INIT_DATA", shop, menus }); });
+  activeClientConns.forEach(c => {
+    if (c.open) {
+      const tbl = String(c.metadata?.table || "");
+      c.send({ type: "INIT_DATA", shop, menus, tableBill: tableOrders[tbl] || {} });
+    }
+  });
+}
+
+// ส่งรายการบิลค้างจ่ายของโต๊ะนั้นไปให้เครื่องลูก (และสั่งล้างเมื่อเช็กบิลแล้ว)
+function broadcastTableBillToClients(tbl) {
+  const target = String(tbl);
+  activeClientConns.forEach(c => {
+    if (c.open && String(c.metadata?.table) === target) {
+      c.send({ type: "SYNC_TABLE_BILL", tableBill: tableOrders[target] || {} });
+    }
+  });
 }
 
 function startHostP2P() {
@@ -450,9 +503,10 @@ function startHostP2P() {
     activeClientConns.push(conn);
     conn.on("open", async () => {
       const menus = await getAllMenusFromDB();
-      conn.send({ type: "INIT_DATA", shop: loadShopConfig(), menus });
+      const tbl = String(conn.metadata?.table || "");
+      conn.send({ type: "INIT_DATA", shop: loadShopConfig(), menus, tableBill: tableOrders[tbl] || {} });
     });
-    conn.on("data", (msg) => {
+    conn.on("data", async (msg) => {
       if (msg.type === "SUBMIT_ORDER") {
         const tbl = String(msg.table);
         if (!tableOrders[tbl]) tableOrders[tbl] = {};
@@ -465,7 +519,15 @@ function startHostP2P() {
         activeTable = tbl;
         renderTableBar();
         renderCart();
+        broadcastTableBillToClients(tbl);
+      } else if (msg.type === "REQUEST_SYNC") {
+        const tbl = String(msg.table);
+        const menus = await getAllMenusFromDB();
+        conn.send({ type: "INIT_DATA", shop: loadShopConfig(), menus, tableBill: tableOrders[tbl] || {} });
       }
+    });
+    conn.on("close", () => {
+      activeClientConns = activeClientConns.filter(c => c !== conn);
     });
   });
 }
@@ -501,6 +563,7 @@ function addToCart(item) {
   saveTableOrders();
   renderTableBar();
   renderCart();
+  broadcastTableBillToClients(activeTable);
 }
 
 function changeQty(id, delta) {
@@ -511,13 +574,16 @@ function changeQty(id, delta) {
   saveTableOrders();
   renderTableBar();
   renderCart();
+  broadcastTableBillToClients(activeTable);
 }
 
 function clearCurrentTable() {
+  const clearedTable = activeTable;
   if (activeTable === "หน้าร้าน") tableOrders["หน้าร้าน"] = {};
   else { delete tableOrders[activeTable]; activeTable = "หน้าร้าน"; }
   document.getElementById("cash-received").value = "";
   saveTableOrders();
+  broadcastTableBillToClients(clearedTable); // สั่งล้างบิลค้างจ่ายในเครื่องลูกโต๊ะนั้นทันที
   selectTable(activeTable);
 }
 
@@ -566,7 +632,6 @@ function recordDailySalesAndDeductStock(soldItems) {
   });
   localStorage.setItem("pos_daily_sales", JSON.stringify(salesLog));
 
-  // ตัดสต็อกใน IndexedDB
   const tx = db.transaction("menus", "readwrite");
   const store = tx.objectStore("menus");
   soldItems.forEach(sold => {
@@ -599,7 +664,6 @@ async function renderAnalytics() {
   let totalRev = 0;
   let maxQty = 1;
 
-  // รวมข้อมูลเมนูทั้งหมดกับยอดขายของวันที่เลือก
   const rows = menus.map(m => {
     const stat = dayData[m.id] || { qty: 0, revenue: 0 };
     totalRev += stat.revenue;
@@ -607,7 +671,6 @@ async function renderAnalytics() {
     return { ...m, soldQty: stat.qty, soldRev: stat.revenue };
   });
 
-  // เรียงตามจำนวนที่ขายได้มากที่สุด -> น้อยที่สุด
   rows.sort((a, b) => b.soldQty - a.soldQty);
   document.getElementById("stat-day-revenue").innerText = `ยอดขายวันที่เลือก: ${totalRev.toLocaleString()} ฿`;
 
@@ -652,7 +715,6 @@ async function autoRestockAll() {
   const store = tx.objectStore("menus");
   menus.forEach(m => {
     const sold = dayData[m.id]?.qty || 0;
-    // คำนวณสต็อกแนะนำ: ขายดีเติมเผื่อ 1.5 เท่า (ขั้นต่ำ 15)
     m.stock = Math.max(15, Math.ceil(sold * 1.5));
     store.put(m);
   });
@@ -678,7 +740,6 @@ function buildQrLabelCanvas() {
   const fullUrl = `${baseUrl}?host=${getHostPeerId()}&table=${tbl}`;
   document.getElementById("qr-link-text").innerText = fullUrl;
 
-  // สร้าง QR Code ลงกล่องซ่อนก่อน แล้วดึงภาพมาวาดลงป้าย Canvas
   const hiddenBox = document.getElementById("qrcode-hidden");
   hiddenBox.innerHTML = "";
   new QRCode(hiddenBox, { text: fullUrl, width: 260, height: 260, correctLevel: QRCode.CorrectLevel.M });
@@ -691,7 +752,6 @@ function buildQrLabelCanvas() {
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    // กรอบป้าย
     ctx.strokeStyle = "#000000";
     ctx.lineWidth = 4;
     ctx.strokeRect(8, 8, canvas.width - 16, canvas.height - 16);
@@ -715,7 +775,6 @@ function buildQrLabelCanvas() {
   }, 60);
 }
 
-// บันทึกป้าย QR Code ลงเครื่องเป็นไฟล์รูปภาพ PNG
 function downloadQrPng() {
   const tbl = document.getElementById("qr-table-num").value || "1";
   const canvas = document.getElementById("qr-label-canvas");
@@ -725,7 +784,6 @@ function downloadQrPng() {
   link.click();
 }
 
-// ส่งป้าย QR Code ออกเครื่องพิมพ์ Bluetooth ทันที (Raster ESC/POS)
 async function printQrViaBluetooth() {
   if (!btCharacteristic) return alert("กรุณากดปุ่ม 'ต่อพิมพ์ BT' มุมขวาบนก่อนครับ");
   try {
@@ -882,7 +940,6 @@ async function renderMenus() {
   }).join("");
 }
 
-// สำรองข้อมูลครบทั้งหมด (ชื่อร้าน + รหัส P2P + เมนู + รูป + สต็อก + ประวัติยอดขาย)
 async function exportBackup() {
   const menus = await getAllMenusFromDB();
   const payload = {
@@ -934,7 +991,6 @@ function checkoutAndPrint() {
   const cash = parseFloat(document.getElementById("cash-received").value) || 0;
   const change = cash > 0 ? Math.max(0, cash - currentTotal) : 0;
 
-  // บันทึกยอดขาย + ตัดสต็อกทันที
   recordDailySalesAndDeductStock(items);
 
   let html = `<div style="text-align:center;font-weight:bold;font-size:15px;">${cfg.name}</div>`;
@@ -947,30 +1003,68 @@ function checkoutAndPrint() {
 
   document.getElementById("receipt-area").innerHTML = html;
   window.print();
-  clearCurrentTable();
+  clearCurrentTable(); // เคลียร์บิลโต๊ะที่เครื่องแม่ + ส่งสัญญาณล้างรายการในเครื่องลูกทันที
 }
 
 // ================= โหมดเครื่องลูก / มือถือลูกค้า =================
-let clientConn = null, clientMenus = [], clientCart = {}, clientCat = "ทั้งหมด";
+let clientConn = null, clientMenus = [], clientCart = {}, clientOrderedBill = {}, clientCat = "ทั้งหมด";
 
 function startClientMode() {
   document.getElementById("client-table-label").innerText = `โต๊ะ ${CLIENT_TABLE}`;
   const peer = new Peer();
   peer.on("open", () => {
-    clientConn = peer.connect(TARGET_HOST_ID);
-    clientConn.on("open", () => {
-      document.getElementById("client-conn-status").innerText = "● เชื่อมต่อร้านสำเร็จ พร้อมสั่งอาหาร";
-      document.getElementById("client-conn-status").style.color = "#00c853";
-    });
-    clientConn.on("data", (msg) => {
-      if (msg.type === "INIT_DATA") {
-        document.getElementById("client-shop-name").innerText = msg.shop.name;
-        clientMenus = msg.menus;
-        renderClientCats();
-        renderClientMenus();
-      }
-    });
+    connectClientToHost(peer);
   });
+}
+
+function connectClientToHost(peerInstance) {
+  clientConn = peerInstance.connect(TARGET_HOST_ID, { metadata: { table: CLIENT_TABLE } });
+  clientConn.on("open", () => {
+    document.getElementById("client-conn-status").innerText = "● เชื่อมต่อร้านสำเร็จ พร้อมสั่งอาหาร";
+    document.getElementById("client-conn-status").style.color = "#00c853";
+  });
+  clientConn.on("data", (msg) => {
+    if (msg.type === "INIT_DATA") {
+      document.getElementById("client-shop-name").innerText = msg.shop.name;
+      clientMenus = msg.menus || [];
+      clientOrderedBill = msg.tableBill || {};
+      renderClientCats();
+      renderClientMenus();
+      renderClientOrderedBill();
+    } else if (msg.type === "SYNC_TABLE_BILL") {
+      // อัปเดตบิลค้างจ่ายทันที (หากเครื่องแม่เช็กบิลแล้ว tableBill จะเป็น {} และล้างรายการออกหมด)
+      clientOrderedBill = msg.tableBill || {};
+      renderClientOrderedBill();
+    }
+  });
+  clientConn.on("close", () => {
+    document.getElementById("client-conn-status").innerText = "● ขาดการเชื่อมต่อ (กดรีเฟรชด้านบน)";
+    document.getElementById("client-conn-status").style.color = "#ff5252";
+  });
+}
+
+function requestClientSync() {
+  if (clientConn && clientConn.open) {
+    clientConn.send({ type: "REQUEST_SYNC", table: CLIENT_TABLE });
+  } else {
+    location.reload();
+  }
+}
+
+function switchClientTab(tab) {
+  document.getElementById("cnav-menu").classList.toggle("active", tab === "menu");
+  document.getElementById("cnav-cart").classList.toggle("active", tab === "cart");
+  document.getElementById("cnav-ordered").classList.toggle("active", tab === "ordered");
+
+  document.getElementById("client-tab-menu").style.display = tab === "menu" ? "flex" : "none";
+  document.getElementById("client-tab-cart").style.display = tab === "cart" ? "block" : "none";
+  document.getElementById("client-tab-ordered").style.display = tab === "ordered" ? "block" : "none";
+
+  if (tab === "cart") renderClientCartTab();
+  if (tab === "ordered") {
+    renderClientOrderedBill();
+    if (clientConn && clientConn.open) clientConn.send({ type: "REQUEST_SYNC", table: CLIENT_TABLE });
+  }
 }
 
 function renderClientCats() {
@@ -986,10 +1080,11 @@ function renderClientMenus() {
 
   grid.innerHTML = list.map(item => {
     const stk = item.stock ?? 0;
+    const inCartQty = clientCart[item.id]?.qty || 0;
     const ph = `data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='140' height='90'><rect width='100%' height='100%' fill='%23252525'/><text x='50%' y='54%' fill='%23666' font-size='11' text-anchor='middle'>${encodeURIComponent(item.cat)}</text></svg>`;
     return `
       <div class="menu-card ${stk <= 0 ? 'out-of-stock' : ''}" onclick='${stk > 0 ? `addClientCart(${JSON.stringify({id:item.id, name:item.name, price:item.price, cat:item.cat})})` : `alert("เมนูนี้หมดชั่วคราวครับ")`}'>
-        ${stk <= 0 ? `<span class="stock-badge zero">หมด</span>` : ''}
+        ${stk <= 0 ? `<span class="stock-badge zero">หมด</span>` : (inCartQty > 0 ? `<span class="stock-badge">เลือก ${inCartQty}</span>` : '')}
         <img src="${item.img || ph}">
         <div class="menu-info"><div class="menu-title">${item.name}</div><div class="menu-price">${item.price} ฿</div></div>
       </div>`;
@@ -1000,38 +1095,84 @@ function addClientCart(item) {
   if (clientCart[item.id]) clientCart[item.id].qty++;
   else clientCart[item.id] = { ...item, qty: 1 };
   updateClientFooter();
+  renderClientMenus();
+}
+
+function clearClientCart() {
+  clientCart = {};
+  updateClientFooter();
+  renderClientMenus();
+  renderClientCartTab();
 }
 
 function updateClientFooter() {
   const items = Object.values(clientCart);
-  document.getElementById("client-qty").innerText = items.reduce((s, i) => s + i.qty, 0);
-  document.getElementById("client-total").innerText = items.reduce((s, i) => s + (i.price * i.qty), 0).toLocaleString() + " ฿";
+  const qty = items.reduce((s, i) => s + i.qty, 0);
+  const total = items.reduce((s, i) => s + (i.price * i.qty), 0);
+  document.getElementById("client-qty").innerText = qty;
+  document.getElementById("client-total").innerText = total.toLocaleString() + " ฿";
+  document.getElementById("cbadge-cart").innerText = qty;
 }
 
-function openClientCart() {
+function renderClientCartTab() {
+  const container = document.getElementById("client-cart-items");
   const items = Object.values(clientCart);
-  if (items.length === 0) return alert("กรุณาเลือกเมนูก่อนครับ");
-  document.getElementById("client-modal-title").innerText = `รายการสั่งอาหาร (โต๊ะ ${CLIENT_TABLE})`;
-  document.getElementById("client-cart-items").innerHTML = items.map(i => `
+  if (items.length === 0) {
+    container.innerHTML = `<div style="color:#777; text-align:center; padding:30px 0;">ยังไม่มีรายการที่เลือกไว้ กดเลือกที่แท็บ "เลือกเมนู" ได้เลยครับ</div>`;
+    document.getElementById("client-cart-subtotal").innerText = "0 ฿";
+    return;
+  }
+  container.innerHTML = items.map(i => `
     <div class="cart-row">
-      <div style="flex:1;">${i.name} (${i.price} ฿)</div>
+      <div style="flex:1;">
+        <div style="font-weight:bold;">${i.name}</div>
+        <small style="color:#aaa;">${i.price} ฿ x ${i.qty} = <b style="color:var(--accent);">${(i.price * i.qty).toLocaleString()} ฿</b></small>
+      </div>
       <div class="qty-ctrl">
-        <button onclick="clientCart[${i.id}].qty--; if(clientCart[${i.id}].qty<=0) delete clientCart[${i.id}]; updateClientFooter(); openClientCart();">-</button>
-        <span>${i.qty}</span>
-        <button onclick="clientCart[${i.id}].qty++; updateClientFooter(); openClientCart();">+</button>
+        <button onclick="clientCart[${i.id}].qty--; if(clientCart[${i.id}].qty<=0) delete clientCart[${i.id}]; updateClientFooter(); renderClientMenus(); renderClientCartTab();">-</button>
+        <span style="margin:0 6px; font-weight:bold;">${i.qty}</span>
+        <button onclick="clientCart[${i.id}].qty++; updateClientFooter(); renderClientMenus(); renderClientCartTab();">+</button>
       </div>
     </div>`).join("");
-  document.getElementById("client-modal-total").innerText = items.reduce((s, i) => s + (i.price * i.qty), 0).toLocaleString() + " ฿";
-  document.getElementById("client-cart-modal").style.display = "flex";
+  const total = items.reduce((s, i) => s + (i.price * i.qty), 0);
+  document.getElementById("client-cart-subtotal").innerText = total.toLocaleString() + " ฿";
+}
+
+function renderClientOrderedBill() {
+  const container = document.getElementById("client-ordered-items");
+  const items = Object.values(clientOrderedBill);
+  const totalQty = items.reduce((s, i) => s + i.qty, 0);
+  const totalAmount = items.reduce((s, i) => s + (i.price * i.qty), 0);
+
+  document.getElementById("cbadge-ordered").innerText = totalQty;
+  document.getElementById("client-footer-ordered").innerText = totalAmount.toLocaleString() + " ฿";
+  document.getElementById("client-ordered-total").innerText = totalAmount.toLocaleString() + " ฿";
+
+  if (items.length === 0) {
+    container.innerHTML = `<div style="color:#777; text-align:center; padding:30px 0;">ไม่มีรายการค้างจ่าย (ยังไม่ได้สั่ง หรือคิดเงินเรียบร้อยแล้ว)</div>`;
+    return;
+  }
+
+  container.innerHTML = items.map(i => `
+    <div class="cart-row">
+      <div style="flex:1;">
+        <div style="font-weight:bold;">${i.name} <span style="color:var(--warn);">x${i.qty}</span></div>
+        <small style="color:#888;">ราคาต่อหน่วย ${i.price} ฿</small>
+      </div>
+      <div style="font-weight:bold; color:#fff; font-size:15px;">${(i.price * i.qty).toLocaleString()} ฿</div>
+    </div>`).join("");
 }
 
 function sendOrderToHost() {
   const items = Object.values(clientCart);
-  if (!clientConn || !clientConn.open) return alert("ขาดการเชื่อมต่อกับเครื่องแม่ กรุณารีเฟรชหน้าจอ");
+  if (items.length === 0) return alert("กรุณาเลือกเมนูก่อนครับ");
+  if (!clientConn || !clientConn.open) return alert("ขาดการเชื่อมต่อกับเครื่องแม่ กรุณากดรีเฟรชหน้าจอ");
   clientConn.send({ type: "SUBMIT_ORDER", table: CLIENT_TABLE, items });
-  clientCart = {}; updateClientFooter();
-  document.getElementById("client-cart-modal").style.display = "none";
+  clientCart = {};
+  updateClientFooter();
+  renderClientMenus();
   alert(`ส่งออเดอร์ของ โต๊ะ ${CLIENT_TABLE} เข้าครัวเรียบร้อยแล้วครับ!`);
+  switchClientTab("ordered");
 }
 </script>
 </body>
